@@ -3,15 +3,55 @@
 Portable agent-to-agent communication kit for tmux-based AI workflows.
 Drop this folder into any project to get reliable cross-pane messaging between two AI agents (e.g., Claude Code + Codex).
 
-## Prerequisites
+## Prerequisites & Installation
 
-See [DEPS.md](DEPS.md) for full details. Short version:
+### 1. tmux (3.2+)
 
-- tmux 3.2+
-- tmux-bridge (on PATH)
-- bash 4.0+ recommended (3.2 works)
+```bash
+# macOS
+brew install tmux
 
-## Install
+# Ubuntu/Debian
+sudo apt install tmux
+
+# Verify
+tmux -V   # should print "tmux 3.2" or higher
+```
+
+### 2. tmux-bridge
+
+`tmux-bridge` is a bash script that provides cross-pane communication primitives.
+
+```bash
+# Create install directory
+mkdir -p ~/.smux/bin
+
+# Download tmux-bridge (adjust URL to your source)
+# Option A: copy from an existing project that has it
+cp /path/to/smux/bin/tmux-bridge ~/.smux/bin/tmux-bridge
+
+# Option B: if distributed as part of smux toolkit
+# git clone https://github.com/<org>/smux.git ~/.smux
+
+# Make executable and add to PATH
+chmod +x ~/.smux/bin/tmux-bridge
+echo 'export PATH="$HOME/.smux/bin:$PATH"' >> ~/.bashrc  # or ~/.zshrc
+
+# Verify
+tmux-bridge   # should print usage info
+```
+
+### 3. bash (4.0+ recommended)
+
+```bash
+# macOS ships bash 3.2; scripts work with it but 5.x is recommended
+brew install bash
+
+# Verify
+bash --version
+```
+
+### 4. Install the kit
 
 ```bash
 # Copy the kit into your project

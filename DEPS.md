@@ -5,7 +5,7 @@
 | Binary | Min version | Check | Install |
 |--------|-------------|-------|---------|
 | `tmux` | 3.2+ | `tmux -V` | `brew install tmux` / `apt install tmux` |
-| `tmux-bridge` | any | `tmux-bridge --version` | See [smux repo](https://github.com/anthropics/smux) |
+| `tmux-bridge` | any | `tmux-bridge` (prints usage) | Bash script from [smux toolkit](https://github.com/anthropics/smux); install to `~/.smux/bin/` and add to PATH |
 | `bash` | 4.0+ | `bash --version` | macOS ships 3.2 at `/bin/bash`; `brew install bash` for 5.x |
 
 ## Notes
