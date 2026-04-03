@@ -33,13 +33,18 @@ cp /path/to/smux/bin/tmux-bridge ~/.smux/bin/tmux-bridge
 # Option B: if distributed as part of smux toolkit
 # git clone https://github.com/<org>/smux.git ~/.smux
 
-# Make executable and add to PATH
+# Make executable
 chmod +x ~/.smux/bin/tmux-bridge
+
+# Optional: add to PATH (recommended but not required — kit scripts auto-discover)
 echo 'export PATH="$HOME/.smux/bin:$PATH"' >> ~/.bashrc  # or ~/.zshrc
 
 # Verify
 tmux-bridge   # should print usage info
 ```
+
+> **Note:** Kit scripts auto-discover `tmux` and `tmux-bridge` even without PATH setup.
+> Resolution order: env override (`SMUX_TMUX_BIN` / `SMUX_TMUX_BRIDGE_BIN`) → PATH → standard fallback locations (`~/.smux/bin/tmux-bridge`, `/opt/homebrew/bin/tmux`, `/usr/local/bin/tmux`).
 
 ### 3. bash (4.0+ recommended)
 

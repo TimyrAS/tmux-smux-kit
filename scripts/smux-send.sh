@@ -13,6 +13,11 @@ if [[ $# -lt 2 ]]; then
   exit 1
 fi
 
+# --- Resolve binaries (tmux-bridge) ---
+KIT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=smux-resolve-bins.sh
+source "$KIT_DIR/scripts/smux-resolve-bins.sh"
+
 TARGET="$1"
 shift
 MESSAGE="$*"
@@ -30,27 +35,27 @@ cleanup() {
 trap cleanup EXIT
 
 # Step 1: snapshot before
-tmux-bridge read "$TARGET" 40 >"$TMP_BEFORE"
+$SMUX_TMUX_BRIDGE read "$TARGET" 40 >"$TMP_BEFORE"
 
 # Step 2: type the message
-tmux-bridge message "$TARGET" "$MESSAGE"
+$SMUX_TMUX_BRIDGE message "$TARGET" "$MESSAGE"
 
 # Step 3: snapshot after typing (message should appear in input)
-tmux-bridge read "$TARGET" 40 >"$TMP_TYPED"
+$SMUX_TMUX_BRIDGE read "$TARGET" 40 >"$TMP_TYPED"
 
 # Step 4: submit
-tmux-bridge keys "$TARGET" Enter
+$SMUX_TMUX_BRIDGE keys "$TARGET" Enter
 sleep 0.15
 
 # Step 5: verify — snapshot after submit
-tmux-bridge read "$TARGET" 80 >"$TMP_AFTER"
+$SMUX_TMUX_BRIDGE read "$TARGET" 80 >"$TMP_AFTER"
 
 # Delivery check: message should no longer be sitting in the input area.
 # Check 1: tmux paste indicator still present → retry once
 if grep -q '\[Pasted text #1\]' "$TMP_AFTER"; then
-  tmux-bridge keys "$TARGET" Enter
+  $SMUX_TMUX_BRIDGE keys "$TARGET" Enter
   sleep 0.15
-  tmux-bridge read "$TARGET" 80 >"$TMP_AFTER"
+  $SMUX_TMUX_BRIDGE read "$TARGET" 80 >"$TMP_AFTER"
 fi
 
 # Check 2: if paste indicator persists after retry → fail

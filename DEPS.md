@@ -11,7 +11,7 @@
 ## Notes
 
 - **macOS `/bin/bash` is 3.2** (GPLv2 era). Scripts use `#!/usr/bin/env bash` so they pick up Homebrew bash if installed. All scripts are tested with both 3.2 and 5.x.
-- **tmux-bridge** must be on PATH. Scripts call it by name without a configurable override.
+- **tmux-bridge** is auto-discovered by kit scripts. Resolution: `SMUX_TMUX_BRIDGE_BIN` env → PATH → `~/.smux/bin/tmux-bridge`. Adding to PATH is recommended but not required.
 - **tmux server** must be running before bootstrap. Scripts do not start tmux themselves.
 
 ## Optional
