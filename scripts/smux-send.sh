@@ -51,15 +51,17 @@ sleep 0.15
 $SMUX_TMUX_BRIDGE read "$TARGET" 80 >"$TMP_AFTER"
 
 # Delivery check: message should no longer be sitting in the input area.
-# Check 1: tmux paste indicator still present → retry once
-if grep -q '\[Pasted text #1\]' "$TMP_AFTER"; then
+# Only check the last 8 lines (input zone) to avoid false positives from
+# historical content in the scrollback that happens to contain "Pasted text".
+# Check 1: tmux paste indicator still present (incl. multiline "+N lines") → retry once
+if tail -8 "$TMP_AFTER" | grep -q '\[Pasted text #[0-9]'; then
   $SMUX_TMUX_BRIDGE keys "$TARGET" Enter
   sleep 0.15
   $SMUX_TMUX_BRIDGE read "$TARGET" 80 >"$TMP_AFTER"
 fi
 
 # Check 2: if paste indicator persists after retry → fail
-if grep -q '\[Pasted text #1\]' "$TMP_AFTER"; then
+if tail -8 "$TMP_AFTER" | grep -q '\[Pasted text #[0-9]'; then
   echo "ERROR: message may still be waiting in input for $TARGET (paste indicator)" >&2
   exit 2
 fi
