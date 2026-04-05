@@ -1,9 +1,9 @@
 # tmux-smux-kit
 
 Portable agent-to-agent communication kit for tmux-based AI workflows.
-Drop this folder into any project to get reliable cross-pane messaging between two AI agents (e.g., Claude Code + Codex).
+Clone this repo and get reliable cross-pane messaging between two AI agents (e.g., Claude Code + Codex).
 
-## Prerequisites & Installation
+## Prerequisites
 
 ### 1. tmux (3.2+)
 
@@ -56,14 +56,12 @@ brew install bash
 bash --version
 ```
 
-### 4. Install the kit
+## Install
 
 ```bash
-# Copy the kit into your project
-cp -r tooling/tmux-smux-kit /path/to/your-project/tooling/tmux-smux-kit
-
-# Make scripts executable
-chmod +x tooling/tmux-smux-kit/scripts/*.sh
+git clone <repo-url> /path/to/tmux-smux-kit
+cd /path/to/tmux-smux-kit
+chmod +x scripts/*.sh
 ```
 
 ## Configure
@@ -84,7 +82,7 @@ Use `tmux-main-session.sh` as your terminal's startup command. It creates a tmux
 
 ```bash
 # Ghostty config:
-command = /path/to/tooling/tmux-smux-kit/scripts/tmux-main-session.sh
+command = /path/to/tmux-smux-kit/scripts/tmux-main-session.sh
 
 # iTerm: Send text at start → same path
 ```
@@ -95,16 +93,16 @@ Each additional terminal window gets an independent session (`main-2`, `main-3`,
 
 ```bash
 # Auto-detect panes by process name
-bash tooling/tmux-smux-kit/scripts/smux-bootstrap.sh
+bash scripts/smux-bootstrap.sh
 
 # Or specify pane IDs explicitly
-bash tooling/tmux-smux-kit/scripts/smux-bootstrap.sh %0 %1
+bash scripts/smux-bootstrap.sh %0 %1
 ```
 
 ### 2. Send a message
 
 ```bash
-bash tooling/tmux-smux-kit/scripts/smux-send.sh codex "please review src/auth.ts"
+bash scripts/smux-send.sh codex "please review src/auth.ts"
 ```
 
 Exit codes:
@@ -115,7 +113,7 @@ Exit codes:
 ### 3. Relay a shell command
 
 ```bash
-bash tooling/tmux-smux-kit/scripts/smux-relay-command.sh codex pnpm test
+bash scripts/smux-relay-command.sh codex pnpm test
 ```
 
 Sends a structured `EXEC_RELAY_REQUEST` to the target agent.
@@ -123,6 +121,7 @@ Sends a structured `EXEC_RELAY_REQUEST` to the target agent.
 ## Pane Coloring (optional)
 
 Dynamic border + status bar color per agent (codex = green, claude = orange).
+Unlabeled panes get a neutral gray fallback.
 
 The bootstrap script automatically sets `@name` on each pane, which `pane-color.sh` reads.
 
@@ -189,3 +188,5 @@ Every send follows a strict 5-step cycle:
 
 Relay commands wrap a structured `EXEC_RELAY_REQUEST` message around shell commands,
 allowing one agent to ask the other to execute something on its side.
+
+See [docs/PROTOCOL.md](docs/PROTOCOL.md) for full protocol reference, recovery notes, and forbidden patterns.
