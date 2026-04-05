@@ -57,6 +57,7 @@ fi
 # --- Apply labels ---
 if [[ "$LEFT_CURRENT" != "$AGENT_LEFT" ]]; then
   $SMUX_TMUX_BRIDGE name "$LEFT_PANE" "$AGENT_LEFT"
+  $SMUX_TMUX set -p -t "$LEFT_PANE" @name "$AGENT_LEFT"
   echo "Labeled $LEFT_PANE -> $AGENT_LEFT"
 else
   echo "Skipped $LEFT_PANE (already $AGENT_LEFT)"
@@ -64,6 +65,7 @@ fi
 
 if [[ "$RIGHT_CURRENT" != "$AGENT_RIGHT" ]]; then
   $SMUX_TMUX_BRIDGE name "$RIGHT_PANE" "$AGENT_RIGHT"
+  $SMUX_TMUX set -p -t "$RIGHT_PANE" @name "$AGENT_RIGHT"
   echo "Labeled $RIGHT_PANE -> $AGENT_RIGHT"
 else
   echo "Skipped $RIGHT_PANE (already $AGENT_RIGHT)"

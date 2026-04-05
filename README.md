@@ -78,6 +78,19 @@ export SMUX_AGENT_RIGHT=codex
 
 ## Usage
 
+### 0. Terminal entrypoint (optional)
+
+Use `tmux-main-session.sh` as your terminal's startup command. It creates a tmux session with claude (left) + codex (right) panes, sets `@name` labels and bridge names automatically.
+
+```bash
+# Ghostty config:
+command = /path/to/tooling/tmux-smux-kit/scripts/tmux-main-session.sh
+
+# iTerm: Send text at start → same path
+```
+
+Each additional terminal window gets an independent session (`main-2`, `main-3`, ...) instead of mirroring the first.
+
 ### 1. Bootstrap (once per tmux session)
 
 ```bash
@@ -107,25 +120,29 @@ bash tooling/tmux-smux-kit/scripts/smux-relay-command.sh codex pnpm test
 
 Sends a structured `EXEC_RELAY_REQUEST` to the target agent.
 
-## Safe Hook Pattern (optional)
+## Pane Coloring (optional)
 
-To add dynamic border/status-bar colors when switching panes:
+Dynamic border + status bar color per agent (codex = green, claude = orange).
 
-1. Copy `templates/pane-color.sh` to `~/.tmux/scripts/pane-color.sh`
-2. Edit agent names and colors in the script
-3. Add to `~/.tmux.conf`:
+The bootstrap script automatically sets `@name` on each pane, which `pane-color.sh` reads.
+
+### Setup
+
+1. Add hooks to `~/.tmux.conf` (replace path with your absolute kit location — tmux.conf does not support shell variables):
 
 ```
-set-hook -g after-select-pane   'run-shell "/bin/bash /absolute/path/to/pane-color.sh"'
-set-hook -g after-select-window 'run-shell "/bin/bash /absolute/path/to/pane-color.sh"'
+set-hook -g after-select-pane   'run-shell "/bin/bash /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"'
+set-hook -g after-select-window 'run-shell "/bin/bash /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"'
+set-hook -g client-session-changed 'run-shell "/bin/bash /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"'
 ```
 
-Rules:
+2. See `tmux.conf.example` for full border/status-bar config.
+
+### Rules
 - Use **absolute paths** everywhere (tmux run-shell has minimal PATH)
-- Use `TMUX_BIN`, never overwrite the `TMUX` variable (reserved by tmux)
+- Use `TMUX_BIN` or `SMUX_TMUX_BIN`, never overwrite the `TMUX` variable (reserved by tmux)
 - Only `set -g` commands in hook scripts. **Never `select-pane`** (causes infinite recursion)
-
-See `templates/tmux.conf.snippet` for a static-only alternative that needs no hooks.
+- Bootstrap sets `@name` automatically; manual: `tmux set -p -t %0 @name claude`
 
 ## Known Gotchas
 
@@ -152,10 +169,10 @@ tmux-bridge name %1 codex
 tmux-bridge doctor
 
 # Test hook script (should print nothing on success)
-/bin/bash ~/.tmux/scripts/pane-color.sh && echo OK
+/bin/bash /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh && echo OK
 
 # Debug hook script
-tmux run-shell "/bin/bash -x /absolute/path/to/pane-color.sh"
+tmux run-shell "/bin/bash -x /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"
 ```
 
 ## Communication Protocol

@@ -1,0 +1,37 @@
+# tmux.conf.example — Reference config for smux-kit pane coloring.
+# Copy relevant sections to your ~/.tmux.conf.
+#
+# IMPORTANT: Replace /FULL/PATH/TO/tmux-smux-kit with your actual absolute
+# kit path. tmux.conf does NOT support shell variables — use literal paths.
+
+# --- Pane borders ---
+set -g pane-border-lines heavy
+set -g pane-border-indicators arrows
+set -g allow-rename off
+
+# Border label: shows @name (colored per agent) or current path
+set -g pane-border-format " #{?#{==:#{@name},codex},#[fg=#10a37f]#{@name}#[default],#{?#{==:#{@name},claude},#[fg=#ff8c00]#{@name}#[default],#{b:pane_current_path}}} "
+set -g pane-border-status top
+
+# --- Pane border colors ---
+# Inactive: gray, Active: switched by hook
+set -g pane-border-style 'fg=#444444'
+set -g pane-active-border-style 'fg=#888888'
+
+# --- Status bar ---
+set -g status on
+set -g status-style 'bg=#1e1e2e,fg=#cdd6f4'
+set -g status-left ""
+set -g status-right " #S "
+set -g status-right-length 100
+
+# --- Color hooks (SAFE: only `set -g`, no `select-pane`) ---
+# Uncomment and replace the path with your actual absolute kit location:
+#
+# set-hook -g after-select-pane   'run-shell "/bin/bash /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"'
+# set-hook -g after-select-window 'run-shell "/bin/bash /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"'
+# set-hook -g client-session-changed 'run-shell "/bin/bash /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"'
+
+# --- PATH for run-shell context ---
+# run-shell has minimal PATH; add brew/local paths before plugins:
+# set-environment -g PATH "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
