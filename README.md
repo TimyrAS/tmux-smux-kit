@@ -66,6 +66,18 @@ cd /path/to/tmux-smux-kit
 chmod +x scripts/*.sh
 ```
 
+## Sandbox access
+
+If Claude/Codex runs inside a sandboxed environment, allow access to the tmux unix socket. For the default macOS tmux socket used by uid `501`, add this to sandbox settings:
+
+```json
+{
+  "allowUnixSockets": ["/private/tmp/tmux-501"]
+}
+```
+
+If your tmux socket is under a different uid/path, whitelist that exact socket directory instead.
+
 ## Configure
 
 Agent names default to `claude` (left pane) and `codex` (right pane).
@@ -98,6 +110,23 @@ command = /path/to/tmux-smux-kit/scripts/tmux-main-session.sh
 ```
 
 Each additional terminal window gets an independent session (`main-2`, `main-3`, ...) instead of mirroring the first.
+
+#### Tab restore (Ghostty)
+
+When you close all Ghostty windows and reopen, the launcher detects that the session group (`main`, `main-2`, `main-3`, ...) is fully detached and restores each session as a separate Ghostty tab via AppleScript.
+
+**How it works:**
+1. Launcher starts in a new Ghostty tab
+2. Detects base session + siblings exist with 0 attached clients
+3. Spawns a Ghostty tab for each sibling via `osascript` (AppleScript `new tab` with `surface configuration`)
+4. Each child tab runs the same launcher with `TMUX_MAIN_RESTORE_CHILD=1` — it only attaches to its target session, no further restore
+5. Current tab attaches to the base session
+
+**Requirements:** macOS, Ghostty running, `osascript` available. Without these, the launcher falls back to attaching the base session only (no error, just a warning).
+
+**Limitations:**
+- Restores all sessions as tabs in a single Ghostty window (original multi-window layout is not preserved)
+- iTerm/Linux: restore is skipped (no Ghostty AppleScript), normal attach behavior
 
 ### 1. Bootstrap (once per tmux session per project)
 
@@ -149,6 +178,36 @@ bash scripts/smux-send.sh --no-validate %5 "cross-project debug message"
 ```
 
 `--no-validate` is **only allowed for explicit pane targets** (`%N`). It is forbidden for role aliases — role routing is always project-strict.
+
+### 5. Claude/Codex sync prompt
+
+Use this prompt when one agent needs to quickly synchronize the other before implementation, review, or recovery after a broken session:
+
+```text
+STATUS_SYNC
+
+repo: /absolute/path/to/repo
+session_group: main/main-*
+current_role: claude|codex
+task: <one-line task summary>
+current_state:
+- what is already done
+- what is currently broken / blocked
+- what must not be changed
+
+requested_action:
+- refine plan | implement | review | verify | resume
+
+constraints:
+- project root must match before send
+- use explicit pane target if validation is disabled
+- do not change files outside declared scope
+
+reply_format:
+- PLAN_DRAFT vN | PLAN_APPROVED | REVIEW_HANDOFF | APPROVED | CHANGES_REQUESTED
+```
+
+Recommended use: keep the sync message short, include the exact repo path, and always state the expected reply format.
 
 ## Pane Metadata
 

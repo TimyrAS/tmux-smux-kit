@@ -4,12 +4,20 @@
 # First window: creates session with claude (left) + codex (right) panes.
 # Additional windows: creates independent numbered sessions (main-2, main-3, ...).
 #
+# Restore mode (Ghostty): if a session group (main, main-2, main-3, ...) exists
+# with all sessions detached, the launcher restores each sibling as a Ghostty tab
+# via AppleScript, then attaches the base session in the current tab.
+#
 # Sets project-scoped @smux_* metadata on each pane at creation time.
 #
 # All paths configurable via env vars with sensible defaults.
 # Set as your terminal's startup command:
 #   Ghostty: command = /path/to/tmux-main-session.sh
 #   iTerm:   Login shell → Send text at start: /path/to/tmux-main-session.sh
+#
+# Restore env (set by launcher, not by user):
+#   TMUX_MAIN_RESTORE_CHILD=1              — this tab is a restore child
+#   TMUX_MAIN_RESTORE_TARGET=<session>     — attach to this session only
 
 set -euo pipefail
 
@@ -37,20 +45,104 @@ CODEX_BIN="${TMUX_MAIN_CODEX_BIN:-$HOME/.local/bin/codex}"
 PROJECT_ROOT="${SMUX_PROJECT_ROOT:-$PROJECT_DIR}"
 PROJECT_ID="${SMUX_PROJECT_ID:-$(basename "$PROJECT_ROOT")}"
 
-# --- If session exists, check if already attached ---
+# --- Restore child mode: just attach to target session ---
+if [[ "${TMUX_MAIN_RESTORE_CHILD:-}" == "1" && -n "${TMUX_MAIN_RESTORE_TARGET:-}" ]]; then
+  if "$TMUX_BIN" has-session -t "$TMUX_MAIN_RESTORE_TARGET" 2>/dev/null; then
+    exec "$TMUX_BIN" attach-session -t "$TMUX_MAIN_RESTORE_TARGET"
+  else
+    echo "ERROR: restore target session '$TMUX_MAIN_RESTORE_TARGET' does not exist." >&2
+    exit 1
+  fi
+fi
+
+# --- Helper: collect sibling sessions in the group ---
+_collect_siblings() {
+  # Returns sibling session names (main-2, main-3, ...) sorted naturally.
+  "$TMUX_BIN" list-sessions -F '#{session_name}' 2>/dev/null \
+    | grep -E "^${SESSION_NAME}-[0-9]+\$" \
+    | sort -t- -k2 -n
+}
+
+# --- Helper: count total attached clients across session group ---
+_group_attached_clients() {
+  local total=0
+  local count
+  # Base session
+  count=$("$TMUX_BIN" list-clients -t "$SESSION_NAME" 2>/dev/null | wc -l | tr -d ' ')
+  total=$((total + count))
+  # Siblings
+  local sib
+  for sib in $(_collect_siblings); do
+    count=$("$TMUX_BIN" list-clients -t "$sib" 2>/dev/null | wc -l | tr -d ' ')
+    total=$((total + count))
+  done
+  echo "$total"
+}
+
+# --- Helper: spawn Ghostty tabs for sibling sessions via AppleScript ---
+_ghostty_restore_siblings() {
+  local siblings="$1"
+  local self_script
+  self_script="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+
+  # Check prerequisites: macOS + osascript + Ghostty running
+  if ! command -v osascript >/dev/null 2>&1; then
+    echo "WARNING: osascript not available — skipping sibling tab restore." >&2
+    return 1
+  fi
+  if ! osascript -e 'tell application "System Events" to (name of processes) contains "Ghostty"' 2>/dev/null | grep -q true; then
+    echo "WARNING: Ghostty not running — skipping sibling tab restore." >&2
+    return 1
+  fi
+
+  local sib
+  for sib in $siblings; do
+    osascript <<APPLESCRIPT
+tell application "Ghostty"
+  set cfg to new surface configuration
+  set command of cfg to "$self_script"
+  set environment variables of cfg to {"TMUX_MAIN_RESTORE_CHILD=1", "TMUX_MAIN_RESTORE_TARGET=$sib"}
+  new tab in front window with configuration cfg
+end tell
+APPLESCRIPT
+    if [[ $? -ne 0 ]]; then
+      echo "WARNING: failed to create Ghostty tab for session '$sib'." >&2
+    fi
+  done
+}
+
+# --- If session exists, check for restore or normal attach ---
 if "$TMUX_BIN" has-session -t "$SESSION_NAME" 2>/dev/null; then
   ATTACHED=$("$TMUX_BIN" list-clients -t "$SESSION_NAME" 2>/dev/null | wc -l | tr -d ' ')
+
   if [[ "$ATTACHED" -eq 0 ]]; then
+    # Base session is detached — check for restore scenario
+    SIBLINGS=$(_collect_siblings)
+
+    if [[ -n "$SIBLINGS" ]]; then
+      GROUP_CLIENTS=$(_group_attached_clients)
+
+      if [[ "$GROUP_CLIENTS" -eq 0 ]]; then
+        # Restore scenario: all sessions detached, siblings exist.
+        # Spawn sibling tabs first (async), then attach base session (exec).
+        _ghostty_restore_siblings "$SIBLINGS" || true
+        sleep 0.5
+      fi
+    fi
+
     exec "$TMUX_BIN" attach-session -t "$SESSION_NAME"
   else
-    # Find next free session name: main-2, main-3, ...
+    # Base session already attached — create new sibling.
+    # Use create-and-retry instead of check-then-create to avoid races
+    # when Ghostty starts multiple launcher instances concurrently.
     N=2
-    while "$TMUX_BIN" has-session -t "${SESSION_NAME}-${N}" 2>/dev/null; do
+    while true; do
+      EXTRA="${SESSION_NAME}-${N}"
+      if "$TMUX_BIN" new-session -d -s "$EXTRA" -c "$PROJECT_DIR" 2>/dev/null; then
+        exec "$TMUX_BIN" attach-session -t "$EXTRA"
+      fi
       ((N++))
     done
-    EXTRA="${SESSION_NAME}-${N}"
-    "$TMUX_BIN" new-session -d -s "$EXTRA" -c "$PROJECT_DIR"
-    exec "$TMUX_BIN" attach-session -t "$EXTRA"
   fi
 fi
 
