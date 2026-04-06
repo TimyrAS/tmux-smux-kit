@@ -3,6 +3,8 @@
 Portable agent-to-agent communication kit for tmux-based AI workflows.
 Clone this repo and get reliable cross-pane messaging between two AI agents (e.g., Claude Code + Codex).
 
+**Safe routing:** messages are scoped to the project directory — even with mixed-project panes in a single tmux session, messages never leak between projects.
+
 ## Prerequisites
 
 ### 1. tmux (3.2+)
@@ -44,7 +46,7 @@ tmux-bridge   # should print usage info
 ```
 
 > **Note:** Kit scripts auto-discover `tmux` and `tmux-bridge` even without PATH setup.
-> Resolution order: env override (`SMUX_TMUX_BIN` / `SMUX_TMUX_BRIDGE_BIN`) → PATH → standard fallback locations (`~/.smux/bin/tmux-bridge`, `/opt/homebrew/bin/tmux`, `/usr/local/bin/tmux`).
+> Resolution order: env override (`SMUX_TMUX_BIN` / `SMUX_TMUX_BRIDGE_BIN`) -> PATH -> standard fallback locations (`~/.smux/bin/tmux-bridge`, `/opt/homebrew/bin/tmux`, `/usr/local/bin/tmux`).
 
 ### 3. bash (4.0+ recommended)
 
@@ -74,30 +76,44 @@ export SMUX_AGENT_LEFT=claude
 export SMUX_AGENT_RIGHT=codex
 ```
 
+Project identity is auto-detected from git root or current directory.
+Override explicitly:
+
+```bash
+export SMUX_PROJECT_ROOT=/path/to/project
+export SMUX_PROJECT_ID=my-project
+```
+
 ## Usage
 
 ### 0. Terminal entrypoint (optional)
 
-Use `tmux-main-session.sh` as your terminal's startup command. It creates a tmux session with claude (left) + codex (right) panes, sets `@name` labels and bridge names automatically.
+Use `tmux-main-session.sh` as your terminal's startup command. It creates a tmux session with claude (left) + codex (right) panes, sets `@name` labels, bridge names, and project metadata automatically.
 
 ```bash
 # Ghostty config:
 command = /path/to/tmux-smux-kit/scripts/tmux-main-session.sh
 
-# iTerm: Send text at start → same path
+# iTerm: Send text at start -> same path
 ```
 
 Each additional terminal window gets an independent session (`main-2`, `main-3`, ...) instead of mirroring the first.
 
-### 1. Bootstrap (once per tmux session)
+### 1. Bootstrap (once per tmux session per project)
 
 ```bash
-# Auto-detect panes by process name
-bash scripts/smux-bootstrap.sh
-
-# Or specify pane IDs explicitly
+# Explicit pane targets (recommended — always unambiguous)
 bash scripts/smux-bootstrap.sh %0 %1
+
+# With explicit project root
+SMUX_PROJECT_ROOT=/path/to/project bash scripts/smux-bootstrap.sh %0 %1
+
+# Auto-detect: finds exactly 2 panes whose CWD matches the project root.
+# Aborts if 0, 1, or 3+ panes match — pass explicit targets in that case.
+bash scripts/smux-bootstrap.sh
 ```
+
+Bootstrap registers project-scoped metadata on each pane (`@smux_role`, `@smux_project_root`, `@smux_peer_pane`, etc.) and keeps legacy `@name` labels for UX compatibility. Idempotent — re-run is safe and re-checks peer linkage.
 
 ### 2. Send a message
 
@@ -105,10 +121,16 @@ bash scripts/smux-bootstrap.sh %0 %1
 bash scripts/smux-send.sh codex "please review src/auth.ts"
 ```
 
+The target is resolved by role within the current project scope. If the target pane belongs to a different project, the send is **aborted** with exit code 4.
+
 Exit codes:
 - `0` — delivered and verified
+- `1` — usage error (--no-validate with role alias)
 - `2` — message stuck in input (paste indicator)
 - `3` — delivery unverifiable (pane snapshot unchanged)
+- `4` — project mismatch (target belongs to different project)
+- `5` — no pane with requested role in current project (or label-only without metadata)
+- `6` — ambiguous: multiple panes match role+project (use explicit pane target)
 
 ### 3. Relay a shell command
 
@@ -117,6 +139,37 @@ bash scripts/smux-relay-command.sh codex pnpm test
 ```
 
 Sends a structured `EXEC_RELAY_REQUEST` to the target agent.
+
+### 4. Cross-project send (explicit pane only)
+
+For debugging or intentional cross-project communication, use `--no-validate` with an explicit pane ID:
+
+```bash
+bash scripts/smux-send.sh --no-validate %5 "cross-project debug message"
+```
+
+`--no-validate` is **only allowed for explicit pane targets** (`%N`). It is forbidden for role aliases — role routing is always project-strict.
+
+## Pane Metadata
+
+Bootstrap sets the following metadata on each pane via `tmux set -p`:
+
+| Field | Example | Purpose |
+|-------|---------|---------|
+| `@smux_role` | `claude` | Agent role |
+| `@smux_project_id` | `my-app` | Short project name |
+| `@smux_project_root` | `/Users/dev/my-app` | Absolute path (validation key) |
+| `@smux_peer_pane` | `%5` | Paired agent's pane_id |
+| `@smux_registered_at` | `2026-04-06T14:30:00Z` | Registration timestamp |
+| `@name` | `claude` | Legacy compat for pane-color.sh |
+
+Inspect metadata:
+
+```bash
+tmux show -pqv -t %0 @smux_role
+tmux show -pqv -t %0 @smux_project_root
+tmux show -pqv -t %0 @smux_peer_pane
+```
 
 ## Pane Coloring (optional)
 
@@ -153,14 +206,24 @@ set-hook -g client-session-changed 'run-shell "/bin/bash /FULL/PATH/TO/tmux-smux
 | Plugin scripts call `tmux` without path | Plugins fail with 127 | Add `set-environment -g PATH` before plugin `run` lines |
 | `select-pane` in `after-select-pane` hook | Infinite recursion, tmux crash | Never use `select-pane` in pane-event hooks |
 | Write tool resets `+x` | Scripts lose execute permission | Always `chmod +x` after editing with AI tools |
+| Global labels conflict | Message sent to wrong project | Use `smux-bootstrap.sh` per project; routing validates `@smux_project_root` |
+| Label-only pane (no metadata) | Send refused (exit 5) | Run `smux-bootstrap.sh` — label alone is not safe for routing |
+| Duplicate role in same project | Send refused (exit 6) | Use explicit pane target (%N) or re-bootstrap correct pair |
 
 ## Troubleshooting
 
 ```bash
+# Check if metadata is set
+tmux show -pqv -t %0 @smux_role
+tmux show -pqv -t %0 @smux_project_root
+
 # Check if labels are set
 tmux-bridge list
 
-# Re-label manually
+# Re-register pair (resets all metadata)
+bash scripts/smux-bootstrap.sh %0 %1
+
+# Re-label manually (bridge label only, not metadata)
 tmux-bridge name %0 claude
 tmux-bridge name %1 codex
 
@@ -176,17 +239,19 @@ tmux run-shell "/bin/bash -x /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"
 
 ## Communication Protocol
 
-Every send follows a strict 5-step cycle:
+Every send follows a strict 7-step cycle:
 
 ```
-1. READ   — snapshot target pane before
-2. SEND   — type message via tmux-bridge
-3. WAIT   — confirm text landed in input
-4. ENTER  — submit automatically
-5. VERIFY — confirm message left input area
+1. RESOLVE — find target pane_id via @smux_* metadata
+2. VALIDATE — confirm project_root matches sender's
+3. READ    — snapshot target pane before
+4. SEND    — type message via tmux-bridge
+5. WAIT    — confirm text landed in input
+6. ENTER   — submit automatically
+7. VERIFY  — confirm message left input area
 ```
 
 Relay commands wrap a structured `EXEC_RELAY_REQUEST` message around shell commands,
 allowing one agent to ask the other to execute something on its side.
 
-See [docs/PROTOCOL.md](docs/PROTOCOL.md) for full protocol reference, recovery notes, and forbidden patterns.
+See [docs/PROTOCOL.md](docs/PROTOCOL.md) for full protocol reference, routing model, recovery notes, and forbidden patterns.

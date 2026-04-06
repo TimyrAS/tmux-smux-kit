@@ -4,6 +4,8 @@
 # First window: creates session with claude (left) + codex (right) panes.
 # Additional windows: creates independent numbered sessions (main-2, main-3, ...).
 #
+# Sets project-scoped @smux_* metadata on each pane at creation time.
+#
 # All paths configurable via env vars with sensible defaults.
 # Set as your terminal's startup command:
 #   Ghostty: command = /path/to/tmux-main-session.sh
@@ -30,6 +32,10 @@ AGENT_LEFT="${SMUX_AGENT_LEFT:-claude}"
 AGENT_RIGHT="${SMUX_AGENT_RIGHT:-codex}"
 CLAUDE_BIN="${TMUX_MAIN_CLAUDE_BIN:-$HOME/.local/bin/claude}"
 CODEX_BIN="${TMUX_MAIN_CODEX_BIN:-$HOME/.local/bin/codex}"
+
+# --- Project identity ---
+PROJECT_ROOT="${SMUX_PROJECT_ROOT:-$PROJECT_DIR}"
+PROJECT_ID="${SMUX_PROJECT_ID:-$(basename "$PROJECT_ROOT")}"
 
 # --- If session exists, check if already attached ---
 if "$TMUX_BIN" has-session -t "$SESSION_NAME" 2>/dev/null; then
@@ -61,16 +67,30 @@ fi
 
 CLAUDE_PANE="$("$TMUX_BIN" display-message -p -t "${SESSION_NAME}:agents.0" '#{pane_id}')"
 CODEX_PANE="$("$TMUX_BIN" display-message -p -t "${SESSION_NAME}:agents.1" '#{pane_id}')"
+REGISTERED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-# Label panes for tmux-bridge + pane-color.sh
-if [[ -n "$TMUX_BRIDGE_BIN" && -x "$TMUX_BRIDGE_BIN" ]]; then
-  "$TMUX_BRIDGE_BIN" name "$CLAUDE_PANE" "$AGENT_LEFT" >/dev/null 2>&1 || true
-  "$TMUX_BRIDGE_BIN" name "$CODEX_PANE" "$AGENT_RIGHT" >/dev/null 2>&1 || true
-fi
+# --- Register metadata on each pane ---
+_register_pane() {
+  local pane="$1" role="$2" peer="$3"
 
-# Set @name for pane-color.sh hooks
-"$TMUX_BIN" set -p -t "$CLAUDE_PANE" @name "$AGENT_LEFT"
-"$TMUX_BIN" set -p -t "$CODEX_PANE" @name "$AGENT_RIGHT"
+  # Bridge label (for legacy compat and UX)
+  if [[ -n "$TMUX_BRIDGE_BIN" && -x "$TMUX_BRIDGE_BIN" ]]; then
+    "$TMUX_BRIDGE_BIN" name "$pane" "$role" >/dev/null 2>&1 || true
+  fi
+
+  # @name for pane-color.sh hooks
+  "$TMUX_BIN" set -p -t "$pane" @name "$role"
+
+  # Project-scoped metadata
+  "$TMUX_BIN" set -p -t "$pane" @smux_role "$role"
+  "$TMUX_BIN" set -p -t "$pane" @smux_project_id "$PROJECT_ID"
+  "$TMUX_BIN" set -p -t "$pane" @smux_project_root "$PROJECT_ROOT"
+  "$TMUX_BIN" set -p -t "$pane" @smux_peer_pane "$peer"
+  "$TMUX_BIN" set -p -t "$pane" @smux_registered_at "$REGISTERED_AT"
+}
+
+_register_pane "$CLAUDE_PANE" "$AGENT_LEFT" "$CODEX_PANE"
+_register_pane "$CODEX_PANE" "$AGENT_RIGHT" "$CLAUDE_PANE"
 
 "$TMUX_BIN" select-pane -t "$CLAUDE_PANE" || true
 

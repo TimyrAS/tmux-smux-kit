@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
 # smux-relay-command.sh — relay a shell command to another agent via smux.
+# Inherits project-scoped routing from smux-send.sh.
 #
 # Usage:
 #   bash smux-relay-command.sh codex bash scripts/foo.sh
 #   bash smux-relay-command.sh codex pnpm test
+#   bash smux-relay-command.sh --no-validate %5 bash scripts/foo.sh
 
 set -euo pipefail
 
+# --- Parse flags ---
+SEND_FLAGS=()
+if [[ "${1:-}" == "--no-validate" ]]; then
+  SEND_FLAGS+=("--no-validate")
+  shift
+fi
+
 if [[ $# -lt 2 ]]; then
-  echo "Usage: $0 <target> <command> [args...]" >&2
+  echo "Usage: $0 [--no-validate] <target> <command> [args...]" >&2
   exit 1
 fi
 
@@ -32,4 +41,4 @@ expectation: execute on your side and reply with EXEC_RELAY_RESULT
 EOF
 )
 
-bash "$KIT_DIR/scripts/smux-send.sh" "$TARGET" "$MESSAGE"
+bash "$KIT_DIR/scripts/smux-send.sh" "${SEND_FLAGS[@]}" "$TARGET" "$MESSAGE"
