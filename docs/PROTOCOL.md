@@ -254,3 +254,26 @@ After any edit to scripts:
 2. `bash -n <script>` — syntax check
 3. `tmux new-session -d -s test && tmux kill-session -t test` — tmux starts cleanly
 4. If edited via AI tool Write: **always re-apply `chmod +x`** (Write tool resets permissions)
+
+## Integration Policy
+
+### Architectural Boundary
+
+**Transport layer (smux) MUST NOT depend on application layer (plugins).**
+
+The smux core (`smux-send.sh`, `smux-bootstrap.sh`, `smux-relay-command.sh`, `pane-color.sh`) provides agent-to-agent communication primitives. It has zero knowledge of:
+- Claude Code plugins (openai-codex, superpowers, etc.)
+- AI agent internals (review gates, plan loops, skill systems)
+- Project-specific workflows (REVIEW_HANDOFF, PLAN_APPROVED, etc.)
+
+### Optional Convenience Layer
+
+`smux-open-codex-pane.sh` and `commands/tmux-codex.md` are **optional convenience wrappers** that combine core primitives into a one-command setup. They:
+- Depend only on core smux scripts + tmux + bash
+- Optionally launch codex if the binary is found (graceful degradation)
+- Do NOT install tmux hooks by default (opt-in via `--install-hooks`)
+- Do NOT import or require any Claude Code plugins at runtime
+
+### Plugin Integration (external to kit)
+
+Projects using smux alongside Claude Code plugins (e.g., `codex:rescue`, `codex:gpt-5-4-prompting`) should document their integration policy in project-level docs, not in the kit itself. The kit provides transport; the project defines workflow.

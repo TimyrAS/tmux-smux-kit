@@ -20,3 +20,15 @@
 |--------|---------|
 | `diff` | Used by `smux-send.sh` for delivery verification (standard on all POSIX systems) |
 | `mktemp` | Used by `smux-send.sh` for temp files (standard on all POSIX systems) |
+
+## Optional: Codex Integration
+
+These are only needed if using `smux-open-codex-pane.sh` or the `/tmux-codex` Claude Code command.
+
+| Binary | Min version | Check | Install |
+|--------|-------------|-------|---------|
+| `codex` | any | `codex --version` | `npm install -g @openai/codex` |
+| `node` | 18.18+ | `node -v` | `brew install node` / `nvm install 18` |
+| Claude Code | any | `claude --version` | [claude.ai/download](https://claude.ai/download) |
+
+**Note:** The codex binary is auto-discovered by `smux-open-codex-pane.sh`. Resolution: `SMUX_CODEX_BIN` env → PATH → common locations (`~/.local/bin/codex`, `/usr/local/bin/codex`). If not found, the pane opens but codex is not launched — useful for manual setup.

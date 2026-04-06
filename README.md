@@ -296,17 +296,39 @@ tmux-bridge doctor
 tmux run-shell "/bin/bash -x /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"
 ```
 
-## Claude Code Slash Command
+## One-Command Codex Setup
+
+Split a pane, launch codex, bootstrap metadata, and apply colors — all in one command:
+
+```bash
+bash scripts/smux-open-codex-pane.sh
+```
+
+What it does:
+1. Splits a new pane to the right
+2. Launches `codex resume` (if codex binary is found; skips gracefully otherwise)
+3. Runs `smux-bootstrap.sh` to register pane metadata (roles, peer linkage, project context)
+4. Applies `pane-color.sh` once (claude = orange, codex = green)
+
+To also install persistent tmux hooks for automatic color switching:
+
+```bash
+bash scripts/smux-open-codex-pane.sh --install-hooks
+# or: SMUX_INSTALL_HOOKS=1 bash scripts/smux-open-codex-pane.sh
+```
+
+Environment variables:
+- `SMUX_CODEX_BIN` — path to codex binary (default: PATH lookup)
+- `SMUX_CODEX_CMD` — command to run in new pane (default: `codex resume`)
+- `SMUX_INSTALL_HOOKS` — set to `1` to install color-switching hooks
+
+### Claude Code Slash Command
 
 The kit includes a ready-to-use `/tmux-codex` command for Claude Code.
 
 **Install:** Copy `commands/tmux-codex.md` to `~/.claude/commands/tmux-codex.md`.
 
-**What it does:** `/tmux-codex` in Claude Code will:
-1. Split a new pane to the right and launch `codex resume`
-2. Run `smux-bootstrap.sh` to register pane metadata (roles, peer linkage, project context)
-3. Apply `pane-color.sh` (claude = orange, codex = green)
-4. Install tmux hooks for automatic color switching on pane/window focus change
+**What it does:** `/tmux-codex` in Claude Code delegates to `smux-open-codex-pane.sh` with `--install-hooks`.
 
 ## Communication Protocol
 
