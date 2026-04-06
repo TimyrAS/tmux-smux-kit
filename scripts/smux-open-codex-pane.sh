@@ -55,7 +55,14 @@ if [[ -z "$CODEX_BIN" ]]; then
     done
   fi
 fi
-CODEX_CMD="${SMUX_CODEX_CMD:-codex resume}"
+# Build launch command from resolved absolute path (not bare "codex")
+if [[ -n "${SMUX_CODEX_CMD:-}" ]]; then
+  CODEX_CMD="$SMUX_CODEX_CMD"
+elif [[ -n "$CODEX_BIN" ]]; then
+  CODEX_CMD="$CODEX_BIN resume"
+else
+  CODEX_CMD=""
+fi
 
 # --- Capture current pane (Claude's pane) ---
 CLAUDE_PANE=$($SMUX_TMUX display-message -p '#{pane_id}')
@@ -71,8 +78,8 @@ if [[ -z "$CODEX_PANE" ]]; then
   exit 1
 fi
 
-# --- Launch codex (if binary found) ---
-if [[ -n "$CODEX_BIN" ]]; then
+# --- Launch codex (if resolved) ---
+if [[ -n "$CODEX_CMD" ]]; then
   $SMUX_TMUX send-keys -t "$CODEX_PANE" "$CODEX_CMD" Enter
   echo "Launched '$CODEX_CMD' in $CODEX_PANE"
 else
@@ -89,9 +96,11 @@ bash "$KIT_DIR/scripts/pane-color.sh"
 # --- Install hooks (opt-in only) ---
 if [[ "$INSTALL_HOOKS" == "1" ]]; then
   COLOR_SCRIPT="$KIT_DIR/scripts/pane-color.sh"
-  $SMUX_TMUX set-hook -g after-select-pane "run-shell \"bash '$COLOR_SCRIPT'\""
-  $SMUX_TMUX set-hook -g after-select-window "run-shell \"bash '$COLOR_SCRIPT'\""
-  echo "Hooks installed: after-select-pane, after-select-window -> pane-color.sh"
+  # Resolve absolute bash path for tmux run-shell (minimal PATH environment)
+  BASH_BIN=$(command -v bash 2>/dev/null || echo "/bin/bash")
+  $SMUX_TMUX set-hook -g after-select-pane "run-shell \"$BASH_BIN '$COLOR_SCRIPT'\""
+  $SMUX_TMUX set-hook -g after-select-window "run-shell \"$BASH_BIN '$COLOR_SCRIPT'\""
+  echo "Hooks installed: after-select-pane, after-select-window -> pane-color.sh (bash=$BASH_BIN)"
 else
   echo ""
   echo "To persist color switching, add hooks to ~/.tmux.conf or run with --install-hooks:"
