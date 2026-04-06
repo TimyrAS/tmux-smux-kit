@@ -296,6 +296,18 @@ tmux-bridge doctor
 tmux run-shell "/bin/bash -x /FULL/PATH/TO/tmux-smux-kit/scripts/pane-color.sh"
 ```
 
+## Claude Code Slash Command
+
+The kit includes a ready-to-use `/tmux-codex` command for Claude Code.
+
+**Install:** Copy `commands/tmux-codex.md` to `~/.claude/commands/tmux-codex.md`.
+
+**What it does:** `/tmux-codex` in Claude Code will:
+1. Split a new pane to the right and launch `codex resume`
+2. Run `smux-bootstrap.sh` to register pane metadata (roles, peer linkage, project context)
+3. Apply `pane-color.sh` (claude = orange, codex = green)
+4. Install tmux hooks for automatic color switching on pane/window focus change
+
 ## Communication Protocol
 
 Every send follows a strict 7-step cycle:
