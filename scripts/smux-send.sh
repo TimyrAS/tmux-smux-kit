@@ -153,24 +153,45 @@ $SMUX_TMUX_BRIDGE read "$TARGET_PANE" 40 >"$TMP_BEFORE" 2>/dev/null \
 $SMUX_TMUX_BRIDGE message "$TARGET_PANE" "$MESSAGE" 2>/dev/null \
   || $SMUX_TMUX send-keys -t "$TARGET_PANE" -l "$MESSAGE"
 
-# Step 3: snapshot after typing (message should appear in input)
+# Codex treats fast typed input as a paste burst and swallows an Enter that
+# arrives too soon, leaving the message pending in its input box.
+SUBMIT_DELAY="${SMUX_SUBMIT_DELAY:-0.8}"
+VERIFY_DELAY="${SMUX_VERIFY_DELAY:-0.5}"
+
+# Step 3: let the target render the typed text, then snapshot
+sleep "$SUBMIT_DELAY"
 $SMUX_TMUX_BRIDGE read "$TARGET_PANE" 40 >"$TMP_TYPED" 2>/dev/null \
   || $SMUX_TMUX capture-pane -t "$TARGET_PANE" -p -S -40 >"$TMP_TYPED"
 
 # Step 4: submit
 $SMUX_TMUX_BRIDGE keys "$TARGET_PANE" Enter 2>/dev/null \
   || $SMUX_TMUX send-keys -t "$TARGET_PANE" Enter
-sleep 0.15
+sleep "$VERIFY_DELAY"
 
 # Step 5: verify — snapshot after submit
 $SMUX_TMUX_BRIDGE read "$TARGET_PANE" 80 >"$TMP_AFTER" 2>/dev/null \
   || $SMUX_TMUX capture-pane -t "$TARGET_PANE" -p -S -80 >"$TMP_AFTER"
 
+# Check 0: screen bottom unchanged since typing → Enter was swallowed; retry twice
+for _ in 1 2; do
+  diff -q <(tail -12 "$TMP_TYPED") <(tail -12 "$TMP_AFTER") >/dev/null 2>&1 || break
+  sleep "$SUBMIT_DELAY"
+  $SMUX_TMUX_BRIDGE keys "$TARGET_PANE" Enter 2>/dev/null \
+    || $SMUX_TMUX send-keys -t "$TARGET_PANE" Enter
+  sleep "$VERIFY_DELAY"
+  $SMUX_TMUX_BRIDGE read "$TARGET_PANE" 80 >"$TMP_AFTER" 2>/dev/null \
+    || $SMUX_TMUX capture-pane -t "$TARGET_PANE" -p -S -80 >"$TMP_AFTER"
+done
+if diff -q <(tail -12 "$TMP_TYPED") <(tail -12 "$TMP_AFTER") >/dev/null 2>&1; then
+  echo "ERROR: Enter not accepted by $TARGET_PANE — message still pending in input" >&2
+  exit 7
+fi
+
 # Check 1: tmux paste indicator still present → retry once
 if tail -8 "$TMP_AFTER" | grep -q '\[Pasted text #[0-9]'; then
   $SMUX_TMUX_BRIDGE keys "$TARGET_PANE" Enter 2>/dev/null \
     || $SMUX_TMUX send-keys -t "$TARGET_PANE" Enter
-  sleep 0.15
+  sleep "$VERIFY_DELAY"
   $SMUX_TMUX_BRIDGE read "$TARGET_PANE" 80 >"$TMP_AFTER" 2>/dev/null \
     || $SMUX_TMUX capture-pane -t "$TARGET_PANE" -p -S -80 >"$TMP_AFTER"
 fi
